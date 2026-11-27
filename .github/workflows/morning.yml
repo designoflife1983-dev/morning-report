@@ -41,6 +41,7 @@ jobs:
         env:
           REPORT_PASSWORD: ${{ secrets.REPORT_PASSWORD }}
           WATCHLIST: ${{ secrets.WATCHLIST }}
+          HOLDINGS: ${{ secrets.HOLDINGS }}
         run: |
           if [ -z "$REPORT_PASSWORD" ]; then echo "REPORT_PASSWORD is not set"; exit 1; fi
           python morning_report.py --no-open --out site/index.html
