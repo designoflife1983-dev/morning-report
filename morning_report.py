@@ -45,6 +45,12 @@ HEADLINE_ETFS = ["SPY", "QQQ", "IWM", "SMH"]
 if os.environ.get("WATCHLIST", "").strip():
     STOCKS = [t.strip().upper() for t in os.environ["WATCHLIST"].replace("、", ",").split(",") if t.strip()]
 
+# GitHubの「Secrets」に HOLDINGS（例: MP,TSM,VRT）を入れると「保有銘柄チェック」欄に表示されます
+HOLDINGS = [t.strip().upper() for t in os.environ.get("HOLDINGS", "").replace("、", ",").split(",") if t.strip()]
+for _h in HOLDINGS:
+    if _h not in STOCKS:
+        STOCKS.append(_h)
+
 # マクロ予定（自分で追加OK：「YYYY-MM-DD 内容」）
 MACRO_EVENTS = [
     "2026-12-09 FOMC政策金利発表（日本時間 12/10 早朝）",
@@ -195,6 +201,7 @@ def demo_data():
         opn = np.r_[close[0], close[:-1]]
         volm = rng.integers(1_000_000, 9_000_000, len(idx)).astype(float)
         prices[t] = pd.DataFrame({"Open": opn, "High": high, "Low": low, "Close": close, "Volume": volm}, index=idx)
+    prices["DEMOX"] = prices["DEMOX"].iloc[-115:]
     extras = {}
     today = dt.date.today()
     for t in stocks + etfs:
@@ -274,9 +281,11 @@ def analyze(t, df, ex, is_etf):
 
     last = float(c.iloc[-1]); prev = float(c.iloc[-2])
     m200, m50, m20 = float(ma[200].iloc[-1]), float(ma[50].iloc[-1]), float(ma[20].iloc[-1])
+    has200 = not np.isnan(m200)
     rsi_v = float(r.iloc[-1])
     hi52 = float(h.iloc[-252:].max())
     hi3m_prev = float(h.iloc[-64:-1].max()); lo3m = float(l.iloc[-63:].min()); hi3m = float(h.iloc[-63:].max())
+    lo3m_prev = float(l.iloc[-64:-1].min())
     vol_ratio = float(v.iloc[-1] / v.iloc[-21:-1].mean())
 
     f = {}
@@ -295,7 +304,7 @@ def analyze(t, df, ex, is_etf):
             gc_day = k
             break
     f["macd_gc"] = gc_day is not None
-    f["ma200_touch"] = abs(float(l.iloc[-1]) - m200) / m200 <= 0.015 or abs(last - m200) / m200 <= 0.015
+    f["ma200_touch"] = has200 and (abs(float(l.iloc[-1]) - m200) / m200 <= 0.015 or abs(last - m200) / m200 <= 0.015)
     f["rsi_ok"] = 40 <= rsi_v <= 70
     f["overheat"] = rsi_v >= 75
     cv, pv = ex.get("cv", 0) or 0, ex.get("pv", 0) or 0
@@ -316,7 +325,9 @@ def analyze(t, df, ex, is_etf):
     return {
         "t": t, "name": ex.get("name", t), "etf": is_etf, "close": last,
         "chg1": last / prev - 1, "chg5": last / float(c.iloc[-6]) - 1, "chg21": last / float(c.iloc[-22]) - 1,
-        "flags": f, "score": score, "rsi": rsi_v, "gap52": last / hi52 - 1, "gap200": last / m200 - 1,
+        "flags": f, "score": score, "rsi": rsi_v, "gap52": last / hi52 - 1, "gap200": (last / m200 - 1) if has200 else None,
+        "has200": has200, "days": len(df), "lo3m_prev": lo3m_prev,
+        "cross200_dn": has200 and prev > float(ma[200].iloc[-2]) and last < m200,
         "hi3m": hi3m, "lo3m": lo3m, "pe": pe, "fpe": fpe, "earn": earn, "dte": days_to_earn,
         "iv": iv, "hv": hv, "ivhv": (iv / hv) if iv and hv else None,
         "cv": cv, "pv": pv, "optvol": cv + pv, "vol_ratio": vol_ratio, "cmf": cmf_v,
@@ -430,6 +441,46 @@ def tname(a):
     return tv(a["t"]) + (' <small>(ETF)</small>' if a["etf"] else "")
 
 
+
+def holdings_html(res):
+    by = {a["t"]: a for a in res}
+    hs = [by[t] for t in HOLDINGS if t in by]
+    missing = [t for t in HOLDINGS if t not in by]
+    if not HOLDINGS:
+        return None, None
+    rows, warn_names = [], []
+    for a in sorted(hs, key=lambda a: -a["chg1"]):
+        f = a["flags"]
+        good, bad = [], []
+        if f["uptrend"]: good.append("上昇トレンド")
+        if f["pullback"]: good.append("押し目")
+        if f["tl_break"]: good.append("TL上抜け")
+        if f["breakout"]: good.append("3ヶ月高値ブレイク")
+        if f["macd_gc"]: good.append("MACD GC")
+        to_low = a["close"] / a["lo3m_prev"] - 1
+        if a["close"] < a["lo3m_prev"]: bad.append("3ヶ月安値割れ")
+        elif to_low <= 0.05: bad.append("3ヶ月安値に接近")
+        if a["cross200_dn"]: bad.append("200日線を下抜け")
+        if f["overheat"]: bad.append("RSI過熱")
+        if f["earnings"]: bad.append(f"決算{a['dte']}日後")
+        if f["opt_put"]: bad.append("プット偏り")
+        if f["cmf_out"]: bad.append("資金流出")
+        if bad: warn_names.append(a["t"])
+        signs = "".join(chip(x, "g") for x in good) + "".join(chip(x, "r") for x in bad)
+        g200 = "—（上場1年未満）" if a["gap200"] is None else pct(a["gap200"])
+        earn = f'{a["earn"]:%m/%d}（{a["dte"]}日後）' if a["dte"] is not None and a["dte"] >= 0 else "—"
+        rows.append([tname(a), money(a["close"]), pct(a["chg1"]), pct(a["chg21"]), g200, pct(to_low),
+                     f'{a["rsi"]:.0f}', f'{a["score"]:+d}', earn, f'{a["iv"]:.0%}' if a["iv"] else "—",
+                     f'<div class="chips">{signs or "—"}</div>'])
+    up = sum(1 for a in hs if a["chg1"] > 0)
+    summary = f"保有{len(hs)}銘柄：前日比プラス{up}・マイナス{len(hs) - up}。" + (
+        f"注意サインあり：{'・'.join(warn_names)}" if warn_names else "注意サインのある銘柄はありません")
+    note = ('<p class="note">緑＝プラスの材料、赤＝注意サイン。「3ヶ月安値まで」は、直近3ヶ月の安値まであと何%下がれる余地があるか（5%以内で注意）。'
+            'IVはオプションの値段の高さの目安で、高いほどカバードコールのプレミアムは大きくなりますが、そのぶん値動きも大きいと見られています。</p>')
+    miss = f'<p class="note">データが取れなかった銘柄：{"・".join(missing)}</p>' if missing else ""
+    body = note + table(["銘柄", "終値", "前日比", "1ヶ月", "200日線差", "3ヶ月安値まで", "RSI", "スコア", "決算", "IV", "サイン"], rows) + miss
+    return summary, body
+
 def build_html(res, market, ref_date, demo, hist_ratio):
     allr = sorted(res, key=lambda a: -a["score"])
     stocks = [a for a in res if not a["etf"]]
@@ -466,7 +517,9 @@ def build_html(res, market, ref_date, demo, hist_ratio):
         return "・".join(f'{a["t"]}（P{int(a["pv"]/1000)}k/C{int(a["cv"]/1000)}k）' if side == "p"
                         else f'{a["t"]}（C{int(a["cv"]/1000)}k/P{int(a["pv"]/1000)}k）' for a in lst[:4])
 
-    pts = [("地合い", f"監視銘柄の{up_pct:.0%}が上昇トレンド。主要ETFは {etf_line}"),
+    h_sum, h_body = holdings_html(res)
+    pts = [("保有", h_sum)] if h_sum else []
+    pts += [("地合い", f"監視銘柄の{up_pct:.0%}が上昇トレンド。主要ETFは {etf_line}"),
            ("候補数", f"押し目{len(pb)}／ブレイク{len(bo)}／200日線タッチ{len(t2)}／TL上抜け{len(tlb)}／反転パターン{len(rev)}／MACD GC{len(gc)}")]
     if tlb: pts.append(("TL上抜け", names(tlb)))
     if over: pts.append(("重なり", f"押し目候補のうち {names(over)} はMACDゴールデンクロスも点灯"))
@@ -514,7 +567,7 @@ def build_html(res, market, ref_date, demo, hist_ratio):
 
     # 市場
     etf_rows = [[tname(a), money(a["close"]), pct(a["chg1"]), pct(a["chg5"]), pct(a["chg21"]),
-                 "上" if a["gap200"] > 0 else '<span class="dn">下</span>', f'{a["rsi"]:.0f}']
+                 ("—" if a["gap200"] is None else "上" if a["gap200"] > 0 else '<span class="dn">下</span>'), f'{a["rsi"]:.0f}']
                 for a in sorted([a for a in res if a["etf"]], key=lambda a: -a["chg1"])]
     mk_rows = [[E(lbl), f'{m["close"]:,.2f}', pct(m["chg1"]), pct(m["chg5"])] for lbl, m in market]
     market_html = ("<h3>市場の温度計</h3>" + table(["指標", "値", "前日比", "5日"], mk_rows)
@@ -571,13 +624,14 @@ def build_html(res, market, ref_date, demo, hist_ratio):
     mc_rows = [[f"{d:%Y/%m/%d}", f"{(d - today).days}日後", E(x)] for d, x in macro]
     macro_html = '<p class="note">今後30日のマクロ予定（スクリプト上部の MACRO_EVENTS に自分で追加できます）。</p>' + table(["日付", "あと", "内容"], mc_rows)
 
-    nav = [("pt", "ポイント"), ("top", "Top10"), ("mk", "市場"), ("det", "検出"), ("tl", "TL上抜け"), ("rv", "反転パターン"),
+    nav = [("pt", "ポイント")] + ([("hold", "保有")] if h_body else []) + [("top", "Top10"), ("mk", "市場"), ("det", "検出"), ("tl", "TL上抜け"), ("rv", "反転パターン"),
            ("macd", "MACD"), ("iv", "IV"), ("mv", "異動情報"), ("all", "全銘柄"), ("ea", "決算"), ("nw", "ニュース"), ("mc", "マクロ")]
     navh = "".join(f'<a href="#{i}">{l}</a>' for i, l in nav)
     demo_banner = ('<div class="demo">これは<b>架空データ</b>による表示サンプルです。銘柄名・数値はすべて実在しません。</div>' if demo else "")
     n_st, n_etf = len(stocks), len(res) - len(stocks)
     body = (
         section("pt", "本日のポイント", points_html)
+        + (section("hold", "保有銘柄チェック", h_body) if h_body else "")
         + section("top", "サマリー：注目スクリーニング Top10", top_html)
         + section("det5", f"上位{DETAIL_N}銘柄の多角チェック", detail_html, "上位の銘柄は、チャートと判定の根拠つきで。")
         + section("mk", "市場", market_html)
@@ -718,6 +772,7 @@ def main():
 
     if args.demo:
         stocks, etfs, prices, extras = demo_data()
+        HOLDINGS[:] = stocks[:5] + ["DEMOX"]
     else:
         stocks, etfs = STOCKS, ETFS
         prices = fetch_prices(stocks + etfs + list(MARKET_INDICATORS))
@@ -729,7 +784,7 @@ def main():
     print("[3/4] シグナルを計算中…")
     res = []
     for t in stocks + etfs:
-        if t in prices and len(prices[t]) >= 210:
+        if t in prices and len(prices[t]) >= 70:
             try:
                 res.append(analyze(t, prices[t], extras.get(t, {}), t in etfs))
             except Exception as e:
