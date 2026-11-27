@@ -424,9 +424,30 @@ def chip(text, kind="g"):
     return f'<span class="chip {kind}">{E(text)}</span>'
 
 
+HELP = {
+    "pt": "今日の相場のまとめです。毎朝ここだけ読んでもOK。「保有」で自分の株の様子、「地合い」で相場全体が元気か弱いか、「決算接近」「マクロ」で近い予定がわかります。",
+    "hold": "自分が持っている株だけの一覧です。<b>赤いサイン</b>が出ている株だけチェックすれば大丈夫。赤が出ても「この株を持っている理由」が変わっていなければ、慌てて売る必要はありません。<br>・<b>3ヶ月安値まで</b>：あと何%下がると、ここ3ヶ月でいちばん安い値段になるか。5%以内は「下の支えに近い」注意サイン。<br>・<b>IV</b>：オプションの値段から見た「これから大きく動きそう度」。高いとカバードコールでもらえるお金は増えますが、大きく動く可能性も高いと見られています。",
+    "top": "決めたルールで材料に点数をつけ、点数の高い順に並べたものです。<b>「上がる順番」ではありません。</b>「今日調べてみる候補」くらいの気持ちで見てください。点数のルールは下の「スコアの加点・減点ルール」を押すと全部見られます。",
+    "det5": "Top10の上位の株を、チャートつきでくわしく見る欄です。<br>・<b>青い線</b>＝株価、<b>オレンジ</b>＝20日線（最近1ヶ月の平均）、<b>グレー</b>＝50日線、<b>黄色</b>＝200日線（長い目の平均）。<br>・<b>赤い点線</b>＝ここ3ヶ月の高値、<b>緑の点線</b>＝ここ3ヶ月の安値。<br>・下の小さいグラフはMACD（勢い）。青い線がオレンジの線を下から上に抜けると「勢いが上向きに変わった」サイン。",
+    "mk": "相場全体の温度計です。<br>・<b>VIX</b>：「恐怖指数」。20を超えると不安が大きい、15以下は落ち着いている目安。<br>・<b>米10年債利回り</b>：上がると、ハイテク株や成長株には逆風になりやすい。<br>・<b>ドル円</b>：円安（数字が大きい）だと、日本円で見た米国株の評価額は増える。<br>・下のETF表で、どの分野（半導体・生活必需品・エネルギーなど）が強いかがわかります。",
+    "det": "<b>押し目候補</b>：上り坂の途中で、いったん少し下がって休んでいる株。<br><b>3ヶ月高値ブレイク</b>：ここ3ヶ月でいちばん高い値段を超えた株（勢いがある）。<br><b>200日線タッチ</b>：長い目の平均線のすぐ近くにいる株。ここで跳ね返るか、割り込むかが分かれ道になりやすい。",
+    "tl": "下がり続けていた株価の「高いところ」を結んだ線（下り坂の線）を、今日の終値で上に突き抜けた株です。「下がる流れが終わるかもしれない」サイン。ただし、だまし（すぐ戻る）もよくあります。",
+    "rv": "<b>ダブルボトム</b>：株価が2回、ほぼ同じ高さまで下がって跳ね返り、アルファベットの「W」の形になったもの。真ん中の山（ネックライン）を超えると「底を打ったかも」と見られます。",
+    "macd": "<b>MACD</b>は株価の「勢い」を表す指標です。<b>ゴールデンクロス</b>＝勢いが下向きから上向きに変わったサイン。<br>・<b>ゼロ以下（反転型）</b>：下がっていた株が持ち直してきた。<br>・<b>ゼロ以上（加速型）</b>：もともと元気な株が、さらに勢いづいた。",
+    "iv": "オプション取引をする人向けの欄です。<br>・<b>IV</b>：オプションの値段から逆算した「これから動きそう度」（年率）。<br>・<b>HV20</b>：過去20日に実際どれくらい動いたか。<br>・<b>IV÷HV20</b>が1.4倍以上なら、「ふだんより大きく動きそう」と市場が身構えている状態。決算前によく起こります。クレジットスプレッドやカバードコールで受け取れる金額は増えますが、そのぶん値動きのリスクも高いと見られています。",
+    "mv": "今日いつもと違う動きをした株です。<br>・<b>出来高</b>：その日に売り買いされた株の量。20日平均の2倍以上は「何かあった」可能性。<br>・<b>P/C比</b>：プット（下落への備え）÷コール（上昇への期待）。1より大きいと、下がることに備える人が多い。",
+    "all": "監視している全部の株の一覧です。<br>・<b>RSI</b>：買われすぎ・売られすぎの温度計（0〜100）。70以上は過熱気味、30以下は売られすぎ気味。<br>・<b>CMF</b>：お金が入ってきているか（プラス）、出ていっているか（マイナス）の目安。<br>・<b>52週高値差</b>：この1年の最高値から何%下にいるか。",
+    "ea": "決算発表が近い株です。決算の日は株価が大きく上下しやすいので、オプションの満期や売買のタイミングを考えるときに確認しておくと安心です。",
+    "nw": "Top10の株の最新ニュースの見出しです（英語のことが多いです）。タップすると元の記事が開きます。",
+    "mc": "FOMC（アメリカの金利を決める会議）など、相場全体が大きく動きやすい予定です。この日の前後は、指数（S&P500やナスダック）も動きやすくなります。",
+}
+
+
 def section(sid, title, body, note=""):
     n = f'<p class="note">{note}</p>' if note else ""
-    return f'<section id="{sid}"><h2>{E(title)}</h2>{n}{body}</section>'
+    h = HELP.get(sid)
+    hb = f'<details class="help"><summary>？ この欄の見方</summary><div>{h}</div></details>' if h else ""
+    return f'<section id="{sid}"><h2>{E(title)}</h2>{hb}{n}{body}</section>'
 
 
 def table(headers, rows):
@@ -475,8 +496,7 @@ def holdings_html(res):
     up = sum(1 for a in hs if a["chg1"] > 0)
     summary = f"保有{len(hs)}銘柄：前日比プラス{up}・マイナス{len(hs) - up}。" + (
         f"注意サインあり：{'・'.join(warn_names)}" if warn_names else "注意サインのある銘柄はありません")
-    note = ('<p class="note">緑＝プラスの材料、赤＝注意サイン。「3ヶ月安値まで」は、直近3ヶ月の安値まであと何%下がれる余地があるか（5%以内で注意）。'
-            'IVはオプションの値段の高さの目安で、高いほどカバードコールのプレミアムは大きくなりますが、そのぶん値動きも大きいと見られています。</p>')
+    note = '<p class="note">緑＝プラスの材料、赤＝注意サイン。表は横にスクロールできます。</p>'
     miss = f'<p class="note">データが取れなかった銘柄：{"・".join(missing)}</p>' if missing else ""
     body = note + table(["銘柄", "終値", "前日比", "1ヶ月", "200日線差", "3ヶ月安値まで", "RSI", "スコア", "決算", "IV", "サイン"], rows) + miss
     return summary, body
@@ -625,7 +645,7 @@ def build_html(res, market, ref_date, demo, hist_ratio):
     macro_html = '<p class="note">今後30日のマクロ予定（スクリプト上部の MACRO_EVENTS に自分で追加できます）。</p>' + table(["日付", "あと", "内容"], mc_rows)
 
     nav = [("pt", "ポイント")] + ([("hold", "保有")] if h_body else []) + [("top", "Top10"), ("mk", "市場"), ("det", "検出"), ("tl", "TL上抜け"), ("rv", "反転パターン"),
-           ("macd", "MACD"), ("iv", "IV"), ("mv", "異動情報"), ("all", "全銘柄"), ("ea", "決算"), ("nw", "ニュース"), ("mc", "マクロ")]
+           ("macd", "MACD"), ("iv", "IV"), ("mv", "異動情報"), ("all", "全銘柄"), ("ea", "決算"), ("nw", "ニュース"), ("mc", "マクロ"), ("yg", "用語")]
     navh = "".join(f'<a href="#{i}">{l}</a>' for i, l in nav)
     demo_banner = ('<div class="demo">これは<b>架空データ</b>による表示サンプルです。銘柄名・数値はすべて実在しません。</div>' if demo else "")
     n_st, n_etf = len(stocks), len(res) - len(stocks)
@@ -645,6 +665,7 @@ def build_html(res, market, ref_date, demo, hist_ratio):
         + section("ea", "決算予定", earn_html)
         + section("nw", "ニュース（Top10銘柄）", news_html)
         + section("mc", "マクロ", macro_html)
+        + section("yg", "用語集（やさしい説明）", GLOSSARY_HTML)
     )
     return f"""<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -655,6 +676,9 @@ def build_html(res, market, ref_date, demo, hist_ratio):
 <nav>{navh}</nav>{demo_banner}<main>{body}</main>
 <footer>機械集計による事実の記録であり、銘柄の売買をすすめるものではありません。データの遅延・誤りがありえます。最終判断はご自身で。</footer>
 </body></html>"""
+
+
+GLOSSARY_HTML = '<dl class="gl"><dt>終値（おわりね）</dt><dd>その日の取引が終わったときの株価。</dd><dt>移動平均線（20日線・50日線・200日線）</dt><dd>過去○日の株価の平均をつないだ線。200日線は「長い目で見た平均」で、この上にあれば元気な状態とみなすことが多い。</dd><dt>上昇トレンド</dt><dd>株価がゆるやかに上り坂にいる状態。このレポートでは「株価も50日線も200日線より上」のこと。</dd><dt>押し目（おしめ）</dt><dd>上り坂の途中で、いったん少し下がって休んでいるところ。</dd><dt>ブレイク</dt><dd>これまで超えられなかった高値を超えること。勢いがあるサイン。</dd><dt>トレンドライン</dt><dd>高いところ同士（または安いところ同士）を結んだ線。下り坂の線を上に抜けると、流れが変わるかもしれない。</dd><dt>ダブルボトム</dt><dd>2回同じくらいの安値をつけて「W」の形になること。底を打ったサインと見られる。</dd><dt>MACD（マックディー）</dt><dd>株価の勢いを表す指標。ゴールデンクロス＝勢いが上向きに変わった、デッドクロス＝下向きに変わった。</dd><dt>RSI</dt><dd>買われすぎ・売られすぎの温度計（0〜100）。70以上は過熱、30以下は売られすぎの目安。</dd><dt>出来高（できだか）</dt><dd>その日に売り買いされた株の量。急に増えると、何か材料が出た可能性。</dd><dt>CMF（資金の流れ）</dt><dd>出来高と値動きから「お金が入っているか・出ているか」を計算した目安。プラスなら流入、マイナスなら流出。</dd><dt>52週高値</dt><dd>この1年でいちばん高かった株価。</dd><dt>PER（ピーイーアール）</dt><dd>株価が1年分の利益の何倍か。高いほど「将来への期待が大きい」。予想PERが実績PERより低いと、来期は利益が増える見込み。</dd><dt>オプション</dt><dd>「決めた値段で買う（コール）／売る（プット）権利」の取引。</dd><dt>コール／プット</dt><dd>コール＝上がることへの期待、プット＝下がることへの備え。どちらの出来高が多いかで、市場の気持ちがわかる。</dd><dt>P/C比（プット・コール比）</dt><dd>プットの出来高÷コールの出来高。1より大きいと、下がることに備える人が多い。</dd><dt>IV（インプライド・ボラティリティ）</dt><dd>オプションの値段から見た「これからどれくらい動きそうか」（年率）。高いほどオプションの値段も高い。</dd><dt>HV20（ヒストリカル・ボラティリティ）</dt><dd>過去20日に実際どれくらい動いたか（年率）。IVと比べて、市場が身構えているかを見る。</dd><dt>ETF</dt><dd>たくさんの株をまとめて1つにした商品。SPY＝S&P500、QQQ＝ナスダック100、SMH＝半導体など。</dd><dt>VIX（恐怖指数）</dt><dd>S&P500のオプションから計算する「市場の不安度」。20超えは不安が大きい目安。</dd><dt>FOMC</dt><dd>アメリカの中央銀行（FRB）が金利を決める会議。相場全体が動きやすい。</dd><dt>スコア</dt><dd>このレポート独自の「材料の数」の点数。上がる確率ではない。</dd></dl>'
 
 
 CSS = """
@@ -688,6 +712,10 @@ details{margin:6px 0 10px}summary{cursor:pointer;color:var(--bd);font-weight:600
 .warn{color:#b03a2e;font-size:12px;font-weight:600}
 .news{padding-left:18px}.news li{margin:4px 0}.news small{color:#8a94a3}
 .demo{max-width:1100px;margin:12px auto 0;background:#fff4d6;border:1px solid #f0c14b;border-radius:10px;padding:10px 14px;font-size:13px}
+.help{margin:-4px 0 10px}.help summary{display:inline-block;cursor:pointer;font-size:12px;font-weight:700;color:#2c5f93;background:#eef4fb;border:1px solid #cfe0f3;border-radius:14px;padding:3px 12px;list-style:none}
+.help summary::-webkit-details-marker{display:none}.help[open] summary{background:#3a78b5;color:#fff}
+.help div{margin-top:8px;background:#fffbea;border:1px solid #f3e2a6;border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.75}
+.gl dt{font-weight:700;color:#2c5f93;margin-top:10px}.gl dd{margin:2px 0 0 0;font-size:13px;color:#374151}
 footer{text-align:center;font-size:11px;color:#7a8594;padding:20px}
 """
 
