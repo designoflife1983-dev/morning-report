@@ -770,19 +770,28 @@ document.getElementById("f").addEventListener("submit",async e=>{e.preventDefaul
 # =====================================================================
 # 6.6 ニュース見出しの日本語訳（無料の自動翻訳。失敗したら英語のまま）
 # =====================================================================
+def _gtx_translate(text, timeout=8):
+    """Googleの公開翻訳エンドポイントで英語→日本語（標準機能だけで動く）"""
+    import urllib.request, urllib.parse
+    url = ("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ja&dt=t&q="
+           + urllib.parse.quote(text))
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        data = json.loads(r.read().decode("utf-8"))
+    return _parse_gtx(data)
+
+
+def _parse_gtx(data):
+    return "".join(seg[0] for seg in (data[0] or []) if seg and seg[0]).strip()
+
+
 def translate_news(res):
+    import time
     items = [n for a in res for n in a.get("news", []) if n.get("title")]
     if not items:
+        print("  翻訳するニュースがありません")
         return
-    try:
-        from deep_translator import GoogleTranslator
-        tr = GoogleTranslator(source="auto", target="ja")
-    except Exception as e:
-        print(f"  翻訳はスキップ（{e}）")
-        return
-    import time
-    cache = {}
-    ok = 0
+    cache, ok, err = {}, 0, ""
     start = time.time()
     for n in items:
         if time.time() - start > 90:  # 時間がかかりすぎたら残りは英語のまま
@@ -792,13 +801,14 @@ def translate_news(res):
             n["ja"] = cache[t]
             continue
         try:
-            ja = tr.translate(t)
-            if ja and ja.strip() and ja.strip() != t.strip():
-                cache[t] = n["ja"] = ja.strip()
+            ja = _gtx_translate(t)
+            if ja and ja != t.strip():
+                cache[t] = n["ja"] = ja
                 ok += 1
-        except Exception:
-            pass
-    print(f"  ニュース見出しを{ok}件、日本語に訳しました")
+            time.sleep(0.2)
+        except Exception as e:
+            err = str(e)
+    print(f"  ニュース見出し {len(items)}件中 {ok}件を日本語に訳しました" + (f"（エラー例: {err}）" if err and ok < len(items) else ""))
 
 
 def news_li(n, prefix=""):
