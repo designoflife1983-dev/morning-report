@@ -438,7 +438,7 @@ HELP = {
     "mv": "今日いつもと違う動きをした株です。<br>・<b>出来高</b>：その日に売り買いされた株の量。20日平均の2倍以上は「何かあった」可能性。<br>・<b>P/C比</b>：プット（下落への備え）÷コール（上昇への期待）。1より大きいと、下がることに備える人が多い。",
     "all": "監視している全部の株の一覧です。<br>・<b>RSI</b>：買われすぎ・売られすぎの温度計（0〜100）。70以上は過熱気味、30以下は売られすぎ気味。<br>・<b>CMF</b>：お金が入ってきているか（プラス）、出ていっているか（マイナス）の目安。<br>・<b>52週高値差</b>：この1年の最高値から何%下にいるか。",
     "ea": "決算発表が近い株です。決算の日は株価が大きく上下しやすいので、オプションの満期や売買のタイミングを考えるときに確認しておくと安心です。",
-    "nw": "Top10の株の最新ニュースの見出しです（英語のことが多いです）。タップすると元の記事が開きます。",
+    "nw": "Top10の株の最新ニュースの見出しを、自動翻訳で日本語にしたものです（下の小さい灰色の文字が元の英語）。自動翻訳なので、ときどき不自然な訳になります。見出しをタップすると元の記事（英語）、青い「日本語で読む」を押すと、Googleの自動翻訳で日本語にした記事が開きます（サイトによっては翻訳できないこともあります）。",
     "mc": "FOMC（アメリカの金利を決める会議）など、相場全体が大きく動きやすい予定です。この日の前後は、指数（S&P500やナスダック）も動きやすくなります。",
 }
 
@@ -578,7 +578,7 @@ def build_html(res, market, ref_date, demo, hist_ratio):
         summ = "まとめ：" + ("・".join(pos[:4]) or "目立った加点材料なし") + "。" + (f"注意点は{'・'.join(neg)}。" if neg else "")
         ew = (f'<p class="warn">決算 {a["earn"]:%Y/%m/%d}（{a["dte"]}日後）— 決算をまたぐと大きく動くことがあります</p>'
               if a["dte"] is not None and 0 <= a["dte"] <= 14 else "")
-        news = "".join(f'<li><a href="{E(n["url"])}" target="_blank">{E(n["title"])}</a> <small>{E(n["pub"])}</small></li>' for n in a["news"])
+        news = "".join(news_li(n) for n in a["news"])
         news = f'<ul class="news">{news}</ul>' if news else ""
         det.append(f'<div class="card"><h3>{i + 1}位 {tv(a["t"])} {money(a["close"])} <span class="sc">スコア{a["score"]:+d}</span> <small>{E(a["name"])}</small></h3>'
                    f'<div class="chips">{chips}</div><p class="stats">{stats}</p><p class="sum">{E(summ)}</p>{ew}'
@@ -637,8 +637,7 @@ def build_html(res, market, ref_date, demo, hist_ratio):
                 f'{a["iv"]:.0%}' if a["iv"] else "—"] for a in earn]
     earn_html = '<p class="note">14日以内に決算予定の銘柄（日付は予定で、変わることがあります）。</p>' + table(["銘柄", "決算予定", "あと", "終値", "IV"], ea_rows)
 
-    nw = "".join(f'<li><b>{tv(a["t"])}</b> <a href="{E(n["url"])}" target="_blank">{E(n["title"])}</a> <small>{E(n["pub"])}</small></li>'
-                 for a in allr[:TOP_N] for n in a["news"][:2])
+    nw = "".join(news_li(n, f'<b>{tv(a["t"])}</b> ') for a in allr[:TOP_N] for n in a["news"][:2])
     news_html = f'<ul class="news">{nw}</ul>' if nw else '<p class="note">ニュースは取得できませんでした（デモでは表示されません）。</p>'
 
     mc_rows = [[f"{d:%Y/%m/%d}", f"{(d - today).days}日後", E(x)] for d, x in macro]
@@ -710,7 +709,7 @@ details{margin:6px 0 10px}summary{cursor:pointer;color:var(--bd);font-weight:600
 .chip.g{background:#e6f4ea;color:#2e7d4f}.chip.r{background:#fdecea;color:#b03a2e}
 .stats{font-size:12px;color:#4a5563;margin:8px 0}.sum{background:#eaf2fb;color:var(--bd);border-radius:8px;padding:8px 10px;font-weight:600;font-size:13px}
 .warn{color:#b03a2e;font-size:12px;font-weight:600}
-.news{padding-left:18px}.news li{margin:4px 0}.news small{color:#8a94a3}
+.news{padding-left:18px}.news li{margin:8px 0}.news small{color:#8a94a3}.news a.jp{display:inline-block;font-size:11px;font-weight:700;color:#fff;background:#3a78b5;border-radius:10px;padding:1px 8px;margin-left:4px;text-decoration:none}.news .orig{display:block;font-size:11px;color:#9aa3af;line-height:1.4}
 .demo{max-width:1100px;margin:12px auto 0;background:#fff4d6;border:1px solid #f0c14b;border-radius:10px;padding:10px 14px;font-size:13px}
 .help{margin:-4px 0 10px}.help summary{display:inline-block;cursor:pointer;font-size:12px;font-weight:700;color:#2c5f93;background:#eef4fb;border:1px solid #cfe0f3;border-radius:14px;padding:3px 12px;list-style:none}
 .help summary::-webkit-details-marker{display:none}.help[open] summary{background:#3a78b5;color:#fff}
@@ -767,6 +766,51 @@ document.getElementById("f").addEventListener("submit",async e=>{e.preventDefaul
 (async()=>{let s=null;try{s=localStorage.getItem("mr_pw")}catch(e){}
   if(s&&!(await open_(s,false))){try{localStorage.removeItem("mr_pw")}catch(e){}}})();
 </script></body></html>"""
+
+# =====================================================================
+# 6.6 ニュース見出しの日本語訳（無料の自動翻訳。失敗したら英語のまま）
+# =====================================================================
+def translate_news(res):
+    items = [n for a in res for n in a.get("news", []) if n.get("title")]
+    if not items:
+        return
+    try:
+        from deep_translator import GoogleTranslator
+        tr = GoogleTranslator(source="auto", target="ja")
+    except Exception as e:
+        print(f"  翻訳はスキップ（{e}）")
+        return
+    import time
+    cache = {}
+    ok = 0
+    start = time.time()
+    for n in items:
+        if time.time() - start > 90:  # 時間がかかりすぎたら残りは英語のまま
+            break
+        t = n["title"]
+        if t in cache:
+            n["ja"] = cache[t]
+            continue
+        try:
+            ja = tr.translate(t)
+            if ja and ja.strip() and ja.strip() != t.strip():
+                cache[t] = n["ja"] = ja.strip()
+                ok += 1
+        except Exception:
+            pass
+    print(f"  ニュース見出しを{ok}件、日本語に訳しました")
+
+
+def news_li(n, prefix=""):
+    ja = n.get("ja")
+    main = E(ja or n["title"])
+    orig = f'<span class="orig">{E(n["title"])}</span>' if ja else ""
+    from urllib.parse import quote
+    jp = (f' <a class="jp" href="https://translate.google.com/translate?sl=auto&amp;tl=ja&amp;u={quote(n["url"], safe="")}" '
+          f'target="_blank">日本語で読む</a>') if n.get("url") else ""
+    return (f'<li>{prefix}<a href="{E(n["url"])}" target="_blank">{main}</a> '
+            f'<small>{E(n["pub"])}</small>{jp}{orig}</li>')
+
 
 # =====================================================================
 # 7. メイン
@@ -826,6 +870,9 @@ def main():
     ref = max(prices[a["t"]].index[-1] for a in res).date()
     hist_ratio = update_hist(res, args.demo)
 
+    if not args.demo:
+        print("[3.5/4] ニュースを日本語に翻訳中…")
+        translate_news(res)
     print("[4/4] レポートを作成中…")
     if args.out:
         path = os.path.abspath(args.out)
