@@ -2,7 +2,7 @@ name: morning-report
 
 on:
   schedule:
-    - cron: "0 22 * * 1-5"
+    - cron: "15 21 * * 1-5"
   workflow_dispatch: {}
 
 permissions:
@@ -28,12 +28,20 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
       - name: Install
         run: pip install -q -r requirements.txt
-      - name: Option history
+      - name: Load history
         uses: actions/cache@v4
         with:
-          path: options_history.json
-          key: opthist-${{ github.run_id }}
-          restore-keys: opthist-
+          path: |
+            options_history.json
+            scan_history.json
+          key: hist-${{ github.run_id }}
+          restore-keys: |
+            hist-
+            opthist-
+      - name: Market scan
+        continue-on-error: true
+        timeout-minutes: 45
+        run: python scan_market.py
       - name: Build report
         env:
           REPORT_PASSWORD: ${{ secrets.REPORT_PASSWORD }}
