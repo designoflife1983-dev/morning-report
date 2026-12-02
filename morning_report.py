@@ -427,6 +427,7 @@ def chip(text, kind="g"):
 HELP = {
     "pt": "今日の相場のまとめです。毎朝ここだけ読んでもOK。「保有」で自分の株の様子、「地合い」で相場全体が元気か弱いか、「決算接近」「マクロ」で近い予定がわかります。",
     "hold": "自分が持っている株だけの一覧です。<b>赤いサイン</b>が出ている株だけチェックすれば大丈夫。赤が出ても「この株を持っている理由」が変わっていなければ、慌てて売る必要はありません。<br>・<b>3ヶ月安値まで</b>：あと何%下がると、ここ3ヶ月でいちばん安い値段になるか。5%以内は「下の支えに近い」注意サイン。<br>・<b>IV</b>：オプションの値段から見た「これから大きく動きそう度」。高いとカバードコールでもらえるお金は増えますが、大きく動く可能性も高いと見られています。",
+    "trend": "米国の全上場株（数千銘柄）から、毎朝「トレンドが生まれかけている」株を機械的に拾った一覧です。<b>動く前を当てるものではなく、「動き始めた株」を早めに見つけるための網</b>です。だましも多いので、ここからは自分の目で「なぜ動いているのか」「何が織り込まれているか」を調べて選びます。<br>・<b>テーマの熱さ</b>：テーマごとのETFの1ヶ月・3ヶ月の上がり方から、どの分野にお金が集まっているかを100点満点で表したもの。<br>・<b>強さ順位</b>：3・6・12ヶ月の上がり方を全銘柄で比べた順位（99が最強）。80以上＝上位20%。<br>・<b>NEW</b>：今日はじめて候補に入った株。<br>・<b>記録</b>：見つけた日の株価から今どうなったか。サインが本当に役立つかを、自分の目で確かめるための成績表です。",
     "top": "決めたルールで材料に点数をつけ、点数の高い順に並べたものです。<b>「上がる順番」ではありません。</b>「今日調べてみる候補」くらいの気持ちで見てください。点数のルールは下の「スコアの加点・減点ルール」を押すと全部見られます。",
     "det5": "Top10の上位の株を、チャートつきでくわしく見る欄です。<br>・<b>青い線</b>＝株価、<b>オレンジ</b>＝20日線（最近1ヶ月の平均）、<b>グレー</b>＝50日線、<b>黄色</b>＝200日線（長い目の平均）。<br>・<b>赤い点線</b>＝ここ3ヶ月の高値、<b>緑の点線</b>＝ここ3ヶ月の安値。<br>・下の小さいグラフはMACD（勢い）。青い線がオレンジの線を下から上に抜けると「勢いが上向きに変わった」サイン。",
     "mk": "相場全体の温度計です。<br>・<b>VIX</b>：「恐怖指数」。20を超えると不安が大きい、15以下は落ち着いている目安。<br>・<b>米10年債利回り</b>：上がると、ハイテク株や成長株には逆風になりやすい。<br>・<b>ドル円</b>：円安（数字が大きい）だと、日本円で見た米国株の評価額は増える。<br>・下のETF表で、どの分野（半導体・生活必需品・エネルギーなど）が強いかがわかります。",
@@ -501,6 +502,61 @@ def holdings_html(res):
     body = note + table(["銘柄", "終値", "前日比", "1ヶ月", "200日線差", "3ヶ月安値まで", "RSI", "スコア", "決算", "IV", "サイン"], rows) + miss
     return summary, body
 
+
+def trend_html():
+    """scan_market.py の結果（scan_result.json）を表示"""
+    path = os.environ.get("SCAN_FILE", os.path.join(BASE_DIR, "scan_result.json"))
+    try:
+        d = json.load(open(path, encoding="utf-8"))
+    except Exception:
+        return None, None
+    lab = {r["key"]: (r["pt"], r["label"]) for r in d.get("rules", [])}
+    f = d.get("filters", {})
+    head = (f'<p class="note">米国の上場株 <b>{d.get("universe", 0):,}</b> 銘柄 → 株価{f.get("price", 5):.0f}ドル以上・売買代金でふるい '
+            f'<b>{d.get("passed", 0):,}</b> 銘柄 → 動き始めのサイン <b>{d.get("pool", 0):,}</b> 銘柄 → 時価総額{f.get("mcap", 3e8)/1e8:.0f}億ドル以上の上位 '
+            f'<b>{len(d.get("candidates", []))}</b> 銘柄（{E(d.get("date", ""))}）</p>')
+    # テーマ
+    th = d.get("themes", [])
+    trows = [[i + 1, f'{E(x["name"])} <small>{tv(x["t"])}</small>', f'<div class="bar"><i style="width:{x.get("heat", 0):.0f}%"></i></div>',
+              pct(x.get("r5")), pct(x.get("r21")), pct(x.get("r63")), "上" if x.get("above50") else '<span class="dn">下</span>']
+             for i, x in enumerate(th)]
+    theme_html = ("<h3>テーマの熱さランキング</h3>"
+                  + table(["順位", "テーマ（ETF）", "熱さ", "1週間", "1ヶ月", "3ヶ月", "50日線"], trows[:12])
+                  + (f'<details><summary>残りのテーマも見る（{len(trows) - 12}）</summary>{table(["順位", "テーマ（ETF）", "熱さ", "1週間", "1ヶ月", "3ヶ月", "50日線"], trows[12:])}</details>' if len(trows) > 12 else ""))
+    # 候補
+    crows = []
+    for c in d.get("candidates", []):
+        chips = "".join(chip(lab.get(k, (0, k))[1], "g") for k in c.get("signals", []))
+        badge = '<span class="new">NEW</span> ' if c.get("new") else ""
+        mcap = f'{c["mcap"]/1e9:,.1f}B' if c.get("mcap") else "—"
+        revg = pct(c.get("revg"), 0) if c.get("revg") is not None else "—"
+        crows.append([f'{badge}{tv(c["t"])}<br><small>{E((c.get("name") or "")[:28])}</small>', E(c.get("industry_ja") or "—"),
+                      money(c["close"]), pct(c.get("r21")), pct(c.get("r63")), c.get("rs", 0), f'+{c.get("score", 0)}',
+                      revg, mcap, f'{c.get("first", "")}<br><small>{c.get("count", 1)}回目</small>', f'<div class="chips">{chips}</div>'])
+    cand_html = ("<h3>今日の候補</h3>"
+                 + table(["銘柄", "業種", "終値", "1ヶ月", "3ヶ月", "強さ順位", "点数", "売上の伸び", "時価総額", "初登場", "サイン"], crows))
+    # 記録
+    rec = [r for r in d.get("record", []) if r.get("first") != d.get("date")]  # 今日の新顔は上の候補表に
+    rrows = [[tv(r["t"]) + f'<br><small>{E((r.get("name") or "")[:24])}</small>', E(r.get("industry_ja") or "—"), E(r["first"]),
+              money(r["first_close"]), money(r["close"]), f'<b>{pct(r["ret"])}</b>', f'{r.get("count", 1)}回']
+             for r in rec]
+    wins = [r for r in rec if r["ret"] > 0]
+    stat = (f'<p class="note">これまでに記録した {len(rec)} 銘柄のうち、見つけた日より上がっているのは <b>{len(wins)}</b> 銘柄'
+            f'（{len(wins)/len(rec):.0%}）。平均 {pct(float(np.mean([r["ret"] for r in rec])))}。</p>') if rec else ""
+    rec_html = ("<h3>記録：見つけた日からの成績</h3>" + stat
+                + (table(["銘柄", "業種", "初登場", "そのときの株価", "今の株価", "その後", "登場回数"], rrows[:20])
+                   + (f'<details><summary>もっと見る（{len(rrows) - 20}）</summary>{table(["銘柄", "業種", "初登場", "そのときの株価", "今の株価", "その後", "登場回数"], rrows[20:])}</details>' if len(rrows) > 20 else "")
+                   if rrows else '<p class="note">記録は今日から始まります。明日以降、見つけた日からの成績がここにたまっていきます。</p>'))
+    rules = "".join(f'<li><b>+{r["pt"]} {E(r["label"])}</b>：{E(r["desc"])}</li>' for r in d.get("rules", []))
+    rules_html = f'<details><summary>サインの意味と点数（全公開）</summary><ul class="rl">{rules}</ul></details>'
+    new = [c["t"] for c in d.get("candidates", []) if c.get("new")]
+    top_th = "・".join(x["name"] for x in th[:3])
+    summary = (f'全{d.get("universe", 0):,}銘柄から{len(d.get("candidates", []))}銘柄。'
+               + (f'新顔：{"・".join(new[:6])}{"ほか" if len(new) > 6 else ""}。' if new else "新顔なし。")
+               + (f'熱いテーマ：{top_th}' if top_th else ""))
+    demo = '<p class="warn">※架空データによるテスト表示です</p>' if d.get("demo") else ""
+    return summary, demo + head + rules_html + theme_html + cand_html + rec_html
+
 def build_html(res, market, ref_date, demo, hist_ratio):
     allr = sorted(res, key=lambda a: -a["score"])
     stocks = [a for a in res if not a["etf"]]
@@ -539,6 +595,9 @@ def build_html(res, market, ref_date, demo, hist_ratio):
 
     h_sum, h_body = holdings_html(res)
     pts = [("保有", h_sum)] if h_sum else []
+    tr_sum, tr_body = trend_html()
+    if tr_sum:
+        pts.append(("次のトレンド", tr_sum))
     pts += [("地合い", f"監視銘柄の{up_pct:.0%}が上昇トレンド。主要ETFは {etf_line}"),
            ("候補数", f"押し目{len(pb)}／ブレイク{len(bo)}／200日線タッチ{len(t2)}／TL上抜け{len(tlb)}／反転パターン{len(rev)}／MACD GC{len(gc)}")]
     if tlb: pts.append(("TL上抜け", names(tlb)))
@@ -643,7 +702,7 @@ def build_html(res, market, ref_date, demo, hist_ratio):
     mc_rows = [[f"{d:%Y/%m/%d}", f"{(d - today).days}日後", E(x)] for d, x in macro]
     macro_html = '<p class="note">今後30日のマクロ予定（スクリプト上部の MACRO_EVENTS に自分で追加できます）。</p>' + table(["日付", "あと", "内容"], mc_rows)
 
-    nav = [("pt", "ポイント")] + ([("hold", "保有")] if h_body else []) + [("top", "Top10"), ("mk", "市場"), ("det", "検出"), ("tl", "TL上抜け"), ("rv", "反転パターン"),
+    nav = [("pt", "ポイント")] + ([("hold", "保有")] if h_body else []) + ([("trend", "次のトレンド")] if tr_body else []) + [("top", "Top10"), ("mk", "市場"), ("det", "検出"), ("tl", "TL上抜け"), ("rv", "反転パターン"),
            ("macd", "MACD"), ("iv", "IV"), ("mv", "異動情報"), ("all", "全銘柄"), ("ea", "決算"), ("nw", "ニュース"), ("mc", "マクロ"), ("yg", "用語")]
     navh = "".join(f'<a href="#{i}">{l}</a>' for i, l in nav)
     demo_banner = ('<div class="demo">これは<b>架空データ</b>による表示サンプルです。銘柄名・数値はすべて実在しません。</div>' if demo else "")
@@ -651,6 +710,7 @@ def build_html(res, market, ref_date, demo, hist_ratio):
     body = (
         section("pt", "本日のポイント", points_html)
         + (section("hold", "保有銘柄チェック", h_body) if h_body else "")
+        + (section("trend", "次のトレンド候補（全銘柄スキャン）", tr_body) if tr_body else "")
         + section("top", "サマリー：注目スクリーニング Top10", top_html)
         + section("det5", f"上位{DETAIL_N}銘柄の多角チェック", detail_html, "上位の銘柄は、チャートと判定の根拠つきで。")
         + section("mk", "市場", market_html)
@@ -671,6 +731,7 @@ def build_html(res, market, ref_date, demo, hist_ratio):
 <title>米国株モーニングレポート {today:%Y-%m-%d}</title><style>{CSS}</style></head><body>
 <header><h1>米国株モーニングレポート</h1>
 <p>中長期トレンド・スクリーニング（{today:%Y-%m-%d}）｜大型株{n_st}銘柄＋ETF{n_etf}本 ／ 前営業日終値（{ref_date:%Y-%m-%d}）ベース ／ データ: {"架空データ（デモ）" if demo else "Yahoo Finance（yfinance）"}</p>
+<p>作成：{dt.datetime.now():%Y-%m-%d %H:%M}（日本時間）</p>
 <p><span class="hb">本レポートは教育目的の情報提供であり、投資助言ではありません</span><span class="hb">構成：ポイント → サマリー（Top10）→ 詳細</span></p></header>
 <nav>{navh}</nav>{demo_banner}<main>{body}</main>
 <footer>機械集計による事実の記録であり、銘柄の売買をすすめるものではありません。データの遅延・誤りがありえます。最終判断はご自身で。</footer>
@@ -715,6 +776,9 @@ details{margin:6px 0 10px}summary{cursor:pointer;color:var(--bd);font-weight:600
 .help summary::-webkit-details-marker{display:none}.help[open] summary{background:#3a78b5;color:#fff}
 .help div{margin-top:8px;background:#fffbea;border:1px solid #f3e2a6;border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.75}
 .gl dt{font-weight:700;color:#2c5f93;margin-top:10px}.gl dd{margin:2px 0 0 0;font-size:13px;color:#374151}
+.bar{width:90px;height:8px;background:#e5eaf1;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,#f0c14b,#e0612f)}
+.new{display:inline-block;background:#e0612f;color:#fff;font-size:10px;font-weight:700;border-radius:6px;padding:0 5px;vertical-align:middle}
+.rl{padding-left:18px;font-size:13px}.rl li{margin:4px 0}
 footer{text-align:center;font-size:11px;color:#7a8594;padding:20px}
 """
 
@@ -781,6 +845,19 @@ def _gtx_translate(text, timeout=8):
     return _parse_gtx(data)
 
 
+def _mymemory_translate(text, timeout=8):
+    """予備の無料翻訳（MyMemory）"""
+    import urllib.request, urllib.parse
+    url = "https://api.mymemory.translated.net/get?langpair=en|ja&q=" + urllib.parse.quote(text[:450])
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        data = json.loads(r.read().decode("utf-8"))
+    out = (data.get("responseData") or {}).get("translatedText") or ""
+    if "MYMEMORY WARNING" in out.upper():
+        raise RuntimeError("MyMemoryの1日の上限")
+    return html.unescape(out).strip()
+
+
 def _parse_gtx(data):
     return "".join(seg[0] for seg in (data[0] or []) if seg and seg[0]).strip()
 
@@ -800,14 +877,19 @@ def translate_news(res):
         if t in cache:
             n["ja"] = cache[t]
             continue
-        try:
-            ja = _gtx_translate(t)
-            if ja and ja != t.strip():
-                cache[t] = n["ja"] = ja
-                ok += 1
-            time.sleep(0.2)
-        except Exception as e:
-            err = str(e)
+        ja = None
+        for fn in (_gtx_translate, _mymemory_translate):
+            try:
+                ja = fn(t)
+                if ja and ja != t.strip():
+                    break
+                ja = None
+            except Exception as e:
+                err = f"{fn.__name__}: {e}"
+        if ja:
+            cache[t] = n["ja"] = ja
+            ok += 1
+        time.sleep(0.2)
     print(f"  ニュース見出し {len(items)}件中 {ok}件を日本語に訳しました" + (f"（エラー例: {err}）" if err and ok < len(items) else ""))
 
 
