@@ -36,6 +36,7 @@ ETFS = [  # ETF
     "EEM", "EWJ", "IBIT", "URA",
 ]
 MARKET_INDICATORS = {  # 市場の温度計
+    "^IXIC": "ナスダック総合", "^GSPC": "S&P500",
     "^VIX": "VIX（恐怖指数）", "^TNX": "米10年債利回り", "DX-Y.NYB": "ドル指数",
     "JPY=X": "ドル円", "CL=F": "原油（WTI）", "GC=F": "金", "BTC-USD": "ビットコイン",
 }
@@ -54,6 +55,15 @@ for _h in HOLDINGS:
 # マクロ予定（自分で追加OK：「YYYY-MM-DD 内容」）
 MACRO_EVENTS = [
     "2026-12-09 FOMC政策金利発表（日本時間 12/10 早朝）",
+    # 雇用統計・CPI（米国の発表日。発表は日本時間 22:30、3/14〜の夏時間は 21:30）
+    "2027-01-08 雇用統計（日本時間 22:30）",
+    "2027-01-13 CPI（消費者物価指数・日本時間 22:30）",
+    "2027-02-05 雇用統計（日本時間 22:30）",
+    "2027-02-11 CPI（消費者物価指数・日本時間 22:30）",
+    "2027-03-05 雇用統計（日本時間 22:30）",
+    "2027-03-10 CPI（消費者物価指数・日本時間 22:30）",
+    "2027-04-02 雇用統計（日本時間 21:30）",
+    "2027-04-13 CPI（消費者物価指数・日本時間 21:30）",
     "2027-01-27 FOMC政策金利発表",
     "2027-03-17 FOMC政策金利発表",
     "2027-04-28 FOMC政策金利発表",
@@ -67,6 +77,12 @@ MACRO_EVENTS = [
 TOP_N = 10          # Top何銘柄を並べるか
 DETAIL_N = 5        # チャートつき詳細を何銘柄出すか
 EARNINGS_WARN_DAYS = 7
+
+# 今日の信号の基準（短期リストと同じ考え方。前日の終値ベース）
+SIG_NQ_RED = -0.015     # ナスダックがこれ以下なら 🔴
+SIG_NQ_GREEN = -0.01    # ナスダックがこれより上なら 🟢 の条件を満たす
+SIG_VIX_GREEN = 20      # VIXがこれ未満なら 🟢 の条件を満たす
+SIG_VIX_RED = 25        # VIXがこれ以上なら 🔴
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.path.join(BASE_DIR, "reports")
@@ -425,7 +441,7 @@ def chip(text, kind="g"):
 
 
 HELP = {
-    "pt": "今日の相場のまとめです。毎朝ここだけ読んでもOK。「保有」で自分の株の様子、「地合い」で相場全体が元気か弱いか、「決算接近」「マクロ」で近い予定がわかります。",
+    "pt": "毎朝ここだけ読んでもOK。<b>信号</b>は前日の終値から機械的に出したものです。<br>・🔴 見送り：ナスダック-1.5%以下、またはVIX 25以上<br>・🟢 入ってよい：ナスダックが-1%より上、VIX 20未満、今日〜明日に大きな予定なし（3つともそろう）<br>・🟡 様子見：上の🟢の条件が1つ欠ける<br>ニュースの中身（利上げのサプライズなど）は見ていないので、<b>なぜ動いたか・今日どうするかはClaudeの「短期リスト」</b>で確かめます。",
     "hold": "自分が持っている株だけの一覧です。<b>赤いサイン</b>が出ている株だけチェックすれば大丈夫。赤が出ても「この株を持っている理由」が変わっていなければ、慌てて売る必要はありません。<br>・<b>3ヶ月安値まで</b>：あと何%下がると、ここ3ヶ月でいちばん安い値段になるか。5%以内は「下の支えに近い」注意サイン。<br>・<b>IV</b>：オプションの値段から見た「これから大きく動きそう度」。高いとカバードコールでもらえるお金は増えますが、大きく動く可能性も高いと見られています。",
     "trend": "米国の全上場株（数千銘柄）から、毎朝「トレンドが生まれかけている」株を機械的に拾った一覧です。<b>動く前を当てるものではなく、「動き始めた株」を早めに見つけるための網</b>です。だましも多いので、ここからは自分の目で「なぜ動いているのか」「何が織り込まれているか」を調べて選びます。<br>・<b>テーマの熱さ</b>：テーマごとのETFの1ヶ月・3ヶ月の上がり方から、どの分野にお金が集まっているかを100点満点で表したもの。<br>・<b>強さ順位</b>：3・6・12ヶ月の上がり方を全銘柄で比べた順位（99が最強）。80以上＝上位20%。<br>・<b>NEW</b>：今日はじめて候補に入った株。<br>・<b>記録</b>：見つけた日の株価から今どうなったか。サインが本当に役立つかを、自分の目で確かめるための成績表です。",
     "top": "決めたルールで材料に点数をつけ、点数の高い順に並べたものです。<b>「上がる順番」ではありません。</b>「今日調べてみる候補」くらいの気持ちで見てください。点数のルールは下の「スコアの加点・減点ルール」を押すと全部見られます。",
@@ -440,7 +456,7 @@ HELP = {
     "all": "監視している全部の株の一覧です。<br>・<b>RSI</b>：買われすぎ・売られすぎの温度計（0〜100）。70以上は過熱気味、30以下は売られすぎ気味。<br>・<b>CMF</b>：お金が入ってきているか（プラス）、出ていっているか（マイナス）の目安。<br>・<b>52週高値差</b>：この1年の最高値から何%下にいるか。",
     "ea": "決算発表が近い株です。決算の日は株価が大きく上下しやすいので、オプションの満期や売買のタイミングを考えるときに確認しておくと安心です。",
     "nw": "Top10の株の最新ニュースの見出しを、自動翻訳で日本語にしたものです（下の小さい灰色の文字が元の英語）。自動翻訳なので、ときどき不自然な訳になります。見出しをタップすると元の記事（英語）、青い「日本語で読む」を押すと、Googleの自動翻訳で日本語にした記事が開きます（サイトによっては翻訳できないこともあります）。",
-    "mc": "FOMC（アメリカの金利を決める会議）など、相場全体が大きく動きやすい予定です。この日の前後は、指数（S&P500やナスダック）も動きやすくなります。",
+    "mc": "相場全体が大きく動きやすい予定です。<br>・<b>FOMC</b>：アメリカの金利を決める会議。結果は日本時間の早朝4時ごろ。<br>・<b>CPI</b>：物価の上がり方。インフレが強いと利上げが心配され、ハイテク株が下がりやすい。<br>・<b>雇用統計</b>：働く人の数と失業率。景気の強さと金利の見通しを左右します。<br>この日の前後は、指数（S&P500やナスダック）も動きやすくなります。下の表は、監視している銘柄の決算予定です。",
 }
 
 
@@ -462,6 +478,63 @@ def table(headers, rows):
 def tname(a):
     return tv(a["t"]) + (' <small>(ETF)</small>' if a["etf"] else "")
 
+
+
+def meaning(lbl, m):
+    """市場の数字に、ひとことの意味をつける"""
+    c, d = m["close"], m["chg1"]
+    if lbl in ("ナスダック総合", "S&P500"):
+        if d <= -0.015: return "大きな下げ"
+        if d <= -0.005: return "下げ"
+        if d < 0.005: return "小動き"
+        if d < 0.015: return "上げ"
+        return "大きな上げ"
+    if lbl.startswith("VIX"):
+        if c < 15: return "落ち着いている"
+        if c < 20: return "ふつう"
+        if c < 25: return "やや不安"
+        return "不安が大きい"
+    if "10年債" in lbl:
+        if d > 0.005: return "上昇：ハイテク・成長株に逆風"
+        if d < -0.005: return "低下：ハイテク・成長株に追い風"
+        return "ほぼ横ばい"
+    if lbl == "ドル円":
+        if d > 0.003: return "円安"
+        if d < -0.003: return "円高"
+        return "ほぼ横ばい"
+    if "原油" in lbl:
+        if d > 0.02: return "上昇：インフレ心配が強まりやすい"
+        if d < -0.02: return "低下：インフレ心配がやわらぎやすい"
+        return "ほぼ横ばい"
+    return ""
+
+
+def market_signal(market, macro, today):
+    """前日の終値から、今日の信号（🟢🟡🔴）と理由を決める"""
+    mk = dict(market)
+    nq = mk.get("ナスダック総合")
+    vix = mk.get("VIX（恐怖指数）")
+    soon = [x for d, x in macro if 0 <= (d - today).days <= 1]
+    reasons, missing = [], []
+    if nq: reasons.append(f'ナスダック {pct(nq["chg1"], 1, False)}（{meaning("ナスダック総合", nq)}）')
+    else: missing.append("ナスダック")
+    if vix: reasons.append(f'VIX {vix["close"]:.1f}（{meaning("VIX（恐怖指数）", vix)}）')
+    else: missing.append("VIX")
+    if soon: reasons.append("今日〜明日に大きな予定：" + "・".join(E(x) for x in soon))
+
+    if (nq and nq["chg1"] <= SIG_NQ_RED) or (vix and vix["close"] >= SIG_VIX_RED):
+        sig = ("r", "🔴 見送り", "今日は買わないことが一番の得。どの銘柄が下げに強いかを見る日です。")
+    else:
+        ok = sum([bool(nq and nq["chg1"] > SIG_NQ_GREEN), bool(vix and vix["close"] < SIG_VIX_GREEN), not soon])
+        if ok == 3 and not missing:
+            sig = ("g", "🟢 入ってよい", "数字の上では落ち着いた地合いです。")
+        elif ok >= 2:
+            sig = ("y", "🟡 様子見", "条件が1つ欠けています。入るなら、条件がそろうのを待ってから。")
+        else:
+            sig = ("r", "🔴 見送り", "条件が2つ以上欠けています。今日は見るだけにします。")
+    if missing:
+        reasons.append("確認できなかった数字：" + "・".join(missing))
+    return sig, reasons
 
 
 def holdings_html(res):
@@ -594,23 +667,24 @@ def build_html(res, market, ref_date, demo, hist_ratio):
                         else f'{a["t"]}（C{int(a["cv"]/1000)}k/P{int(a["pv"]/1000)}k）' for a in lst[:4])
 
     h_sum, h_body = holdings_html(res)
-    pts = [("保有", h_sum)] if h_sum else []
     tr_sum, tr_body = trend_html()
-    if tr_sum:
-        pts.append(("次のトレンド", tr_sum))
-    pts += [("地合い", f"監視銘柄の{up_pct:.0%}が上昇トレンド。主要ETFは {etf_line}"),
-           ("候補数", f"押し目{len(pb)}／ブレイク{len(bo)}／200日線タッチ{len(t2)}／TL上抜け{len(tlb)}／反転パターン{len(rev)}／MACD GC{len(gc)}")]
-    if tlb: pts.append(("TL上抜け", names(tlb)))
-    if over: pts.append(("重なり", f"押し目候補のうち {names(over)} はMACDゴールデンクロスも点灯"))
-    if putw: pts.append(("オプション⚠", "下落警戒（プット）に大きく偏り：" + kv(putw, "p")))
-    if callw: pts.append(("オプション↑", "上昇見込み（コール）に大きく偏り：" + kv(callw, "c")))
-    spikes = [(t, r) for t, r in hist_ratio.items() if r >= 3]
-    if spikes: pts.append(("オプション出来高", "ふだんの3倍以上：" + "・".join(f"{t} {r:.1f}倍" for t, r in sorted(spikes, key=lambda x: -x[1]))))
-    if ivs: pts.append(("IV高", "・".join(f'{a["t"]} {a["iv"]:.0%}' for a in ivs[:3])))
-    if earn: pts.append(("決算接近", "・".join(f'{a["t"]}（{a["earn"]:%m/%d}）' for a in earn[:8])))
-    if macro: pts.append(("マクロ", "・".join(f"{d:%m/%d} {E(x)}" for d, x in macro[:3])))
+
+    # ---- 今日の信号と3行ポイント ----
+    (skind, slabel, smsg), sreasons = market_signal(market, macro, today)
+    sig_html = (f'<div class="sig {skind}"><div class="sl">今日の信号：{slabel}</div><p>{smsg}</p>'
+                f'<ul>{"".join(f"<li>{r}</li>" for r in sreasons)}</ul></div>')
+    week_macro = [(d, x) for d, x in macro if 0 <= (d - today).days <= 7]
+    hold_set = set(HOLDINGS)
+    week_earn = [a for a in earn if a["dte"] <= 7]
+    plan = ([f"{d:%m/%d} {E(x)}" for d, x in week_macro]
+            + [f'{a["earn"]:%m/%d} {a["t"]}の決算' + ("（保有）" if a["t"] in hold_set else "") for a in week_earn[:6]])
+    pts = [("地合い", f"監視銘柄の{up_pct:.0%}が上昇トレンド。主要ETFは {etf_line}"),
+           ("保有", h_sum or "保有銘柄は未設定です（Secrets の HOLDINGS）"),
+           ("今週の予定", "・".join(plan) if plan else "7日以内に大きな予定はありません")]
     points = "".join(f'<li><span class="tag">{k}</span>{v}</li>' for k, v in pts)
-    points_html = f'<ul class="pts">{points}</ul><p class="note">お急ぎの方はここだけでも。上のメニューから各セクションへ飛べます。銘柄名（下線付き）をタップするとTradingViewのチャートが開きます（外部サイト）。いずれも機械集計による事実の記録であり、売買の推奨ではありません。</p>'
+    points_html = (sig_html + f'<ul class="pts">{points}</ul>'
+                   + '<p class="note">このレポートは「数字の事実」を集めたものです。<b>なぜ動いたか・今日どうするかは、Claudeの「短期リスト」</b>で確かめます。'
+                   '信号は前日の終値だけで出しているので、ニュースによる急な変化は入っていません。機械集計による事実の記録であり、売買の推奨ではありません。</p>')
 
     # Top10
     rules_rows = [[f"<b>{'+' if p > 0 else ''}{p}</b>", E(l), E(d)] for _, p, l, d in SCORE_RULES]
@@ -648,8 +722,8 @@ def build_html(res, market, ref_date, demo, hist_ratio):
     etf_rows = [[tname(a), money(a["close"]), pct(a["chg1"]), pct(a["chg5"]), pct(a["chg21"]),
                  ("—" if a["gap200"] is None else "上" if a["gap200"] > 0 else '<span class="dn">下</span>'), f'{a["rsi"]:.0f}']
                 for a in sorted([a for a in res if a["etf"]], key=lambda a: -a["chg1"])]
-    mk_rows = [[E(lbl), f'{m["close"]:,.2f}', pct(m["chg1"]), pct(m["chg5"])] for lbl, m in market]
-    market_html = ("<h3>市場の温度計</h3>" + table(["指標", "値", "前日比", "5日"], mk_rows)
+    mk_rows = [[E(lbl), f'{m["close"]:,.2f}', pct(m["chg1"]), f'<span class="mat">{E(meaning(lbl, m))}</span>', pct(m["chg5"])] for lbl, m in market]
+    market_html = ("<h3>市場の温度計</h3>" + table(["指標", "値", "前日比", "意味", "5日"], mk_rows)
                    + "<h3>ETF（前日比の大きい順）</h3>" + table(["ETF", "終値", "前日比", "5日", "1ヶ月", "200日線", "RSI"], etf_rows))
 
     # 検出
@@ -700,30 +774,37 @@ def build_html(res, market, ref_date, demo, hist_ratio):
     news_html = f'<ul class="news">{nw}</ul>' if nw else '<p class="note">ニュースは取得できませんでした（デモでは表示されません）。</p>'
 
     mc_rows = [[f"{d:%Y/%m/%d}", f"{(d - today).days}日後", E(x)] for d, x in macro]
-    macro_html = '<p class="note">今後30日のマクロ予定（スクリプト上部の MACRO_EVENTS に自分で追加できます）。</p>' + table(["日付", "あと", "内容"], mc_rows)
+    macro_html = ('<p class="note">今後30日のマクロ予定（スクリプト上部の MACRO_EVENTS に自分で追加できます）。</p>'
+                  + table(["日付", "あと", "内容"], mc_rows) + "<h3>決算予定（14日以内）</h3>" + earn_html)
 
-    nav = [("pt", "ポイント")] + ([("hold", "保有")] if h_body else []) + ([("trend", "次のトレンド")] if tr_body else []) + [("top", "Top10"), ("mk", "市場"), ("det", "検出"), ("tl", "TL上抜け"), ("rv", "反転パターン"),
-           ("macd", "MACD"), ("iv", "IV"), ("mv", "異動情報"), ("all", "全銘柄"), ("ea", "決算"), ("nw", "ニュース"), ("mc", "マクロ"), ("yg", "用語")]
+    # 道具箱：テクニカル分析の欄はまとめて折りたたむ
+    tools = ((section("trend", "次のトレンド候補（全銘柄スキャン）", tr_body) if tr_body else "")
+             + section("top", "サマリー：注目スクリーニング Top10", top_html)
+             + section("det5", f"上位{DETAIL_N}銘柄の多角チェック", detail_html, "上位の銘柄は、チャートと判定の根拠つきで。")
+             + section("det", "検出（押し目・ブレイク・200日線）", detect_html)
+             + section("tl", "トレンドラインを上抜けた銘柄", tl_html)
+             + section("rv", "反転パターン（ダブルボトム）", rev_html)
+             + section("macd", "MACDのゴールデンクロス一覧（直近3日）", gc_html)
+             + section("iv", "オプション市場が警戒する銘柄（IV上位）", iv_html)
+             + section("mv", "異動情報", mv_html)
+             + section("all", "全銘柄", all_html)
+             + section("nw", "ニュース（Top10銘柄）", news_html))
+    tool_sum = f"押し目{len(pb)}／ブレイク{len(bo)}／TL上抜け{len(tlb)}／反転{len(rev)}／MACD GC{len(gc)}"
+    toolbox = (f'<details class="box" id="box"><summary>🧰 道具箱（テクニカル分析・全銘柄スキャン）<small>{tool_sum}</small></summary>'
+               '<p class="note">銘柄をくわしく調べたい日だけ開きます。毎朝の判断には使わなくて大丈夫です。</p>'
+               f'{tools}</details>')
+
+    nav = ([("pt", "信号"), ("mk", "市場")] + ([("hold", "保有")] if h_body else [])
+           + [("mc", "予定"), ("box", "道具箱"), ("yg", "用語")])
     navh = "".join(f'<a href="#{i}">{l}</a>' for i, l in nav)
     demo_banner = ('<div class="demo">これは<b>架空データ</b>による表示サンプルです。銘柄名・数値はすべて実在しません。</div>' if demo else "")
     n_st, n_etf = len(stocks), len(res) - len(stocks)
     body = (
-        section("pt", "本日のポイント", points_html)
+        section("pt", "今日の信号とポイント", points_html)
+        + section("mk", "市場の温度", market_html)
         + (section("hold", "保有銘柄チェック", h_body) if h_body else "")
-        + (section("trend", "次のトレンド候補（全銘柄スキャン）", tr_body) if tr_body else "")
-        + section("top", "サマリー：注目スクリーニング Top10", top_html)
-        + section("det5", f"上位{DETAIL_N}銘柄の多角チェック", detail_html, "上位の銘柄は、チャートと判定の根拠つきで。")
-        + section("mk", "市場", market_html)
-        + section("det", "検出（押し目・ブレイク・200日線）", detect_html)
-        + section("tl", "トレンドラインを上抜けた銘柄", tl_html)
-        + section("rv", "反転パターン（ダブルボトム）", rev_html)
-        + section("macd", "MACDのゴールデンクロス一覧（直近3日）", gc_html)
-        + section("iv", "オプション市場が警戒する銘柄（IV上位）", iv_html)
-        + section("mv", "異動情報", mv_html)
-        + section("all", "全銘柄", all_html)
-        + section("ea", "決算予定", earn_html)
-        + section("nw", "ニュース（Top10銘柄）", news_html)
-        + section("mc", "マクロ", macro_html)
+        + section("mc", "これからの予定（経済指標・決算）", macro_html)
+        + toolbox
         + section("yg", "用語集（やさしい説明）", GLOSSARY_HTML)
     )
     return f"""<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8">
@@ -732,7 +813,7 @@ def build_html(res, market, ref_date, demo, hist_ratio):
 <header><h1>米国株モーニングレポート</h1>
 <p>中長期トレンド・スクリーニング（{today:%Y-%m-%d}）｜大型株{n_st}銘柄＋ETF{n_etf}本 ／ 前営業日終値（{ref_date:%Y-%m-%d}）ベース ／ データ: {"架空データ（デモ）" if demo else "Yahoo Finance（yfinance）"}</p>
 <p>作成：{dt.datetime.now():%Y-%m-%d %H:%M}（日本時間）</p>
-<p><span class="hb">本レポートは教育目的の情報提供であり、投資助言ではありません</span><span class="hb">構成：ポイント → サマリー（Top10）→ 詳細</span></p></header>
+<p><span class="hb">本レポートは教育目的の情報提供であり、投資助言ではありません</span><span class="hb">構成：信号 → 市場 → 保有 → 予定 → 道具箱</span></p></header>
 <nav>{navh}</nav>{demo_banner}<main>{body}</main>
 <footer>機械集計による事実の記録であり、銘柄の売買をすすめるものではありません。データの遅延・誤りがありえます。最終判断はご自身で。</footer>
 </body></html>"""
@@ -779,6 +860,11 @@ details{margin:6px 0 10px}summary{cursor:pointer;color:var(--bd);font-weight:600
 .bar{width:90px;height:8px;background:#e5eaf1;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,#f0c14b,#e0612f)}
 .new{display:inline-block;background:#e0612f;color:#fff;font-size:10px;font-weight:700;border-radius:6px;padding:0 5px;vertical-align:middle}
 .rl{padding-left:18px;font-size:13px}.rl li{margin:4px 0}
+.sig{border-radius:12px;padding:12px 14px;margin:0 0 12px;border:2px solid}
+.sig .sl{font-size:20px;font-weight:800}.sig p{margin:4px 0;font-weight:600}.sig ul{margin:6px 0 0;padding-left:18px;font-size:13px}
+.sig.g{background:#e8f6ee;border-color:#2e8b57}.sig.y{background:#fff7dc;border-color:#e0a800}.sig.r{background:#fdecea;border-color:#c0392b}
+details.box{margin:14px 0}details.box>summary{font-size:16px;padding:12px 14px;border-radius:12px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+details.box>summary small{display:block;font-weight:400;color:#5b6675;font-size:12px;margin-top:2px}
 footer{text-align:center;font-size:11px;color:#7a8594;padding:20px}
 """
 
